@@ -197,43 +197,76 @@ for (const [index, section] of sections.entries()) {
   container.append(element);
 }
 
-const projectUrl = config.supabaseUrl.trim().replace(/\/$/, "");
-const key = config.publishableKey.trim();
+const apiBase = config.apiBase.trim().replace(/\/$/, "");
 const ready =
-  /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(projectUrl) &&
-  key.startsWith("sb_publishable_");
+  /^https:\/\/[^/\s]+$/.test(apiBase) ||
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(apiBase);
 button.disabled = !ready;
 if (!ready)
   document.querySelector("#setup").textContent =
     "Preview only — the research database is not connected yet.";
 setupLocation(form);
+
+// Spam controls the server checks: a proof-of-work puzzle (ALTCHA) solved in the browser,
+// a hidden field that people never fill in, and the time the form was opened.
+const altcha = document.querySelector("altcha-widget");
+altcha.setAttribute("challengeurl", `${apiBase}/api/v1/altcha-challenge`);
+let startedAt = Date.now();
+// One key per case study, kept across retries, so a retry after a lost reply is not stored twice.
+let submissionKey = crypto.randomUUID();
+function startOver() {
+  startedAt = Date.now();
+  submissionKey = crypto.randomUUID();
+}
+
+async function problemFrom(response) {
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {}
+  if (response.status === 400 && Array.isArray(body.details))
+    return `Please check these answers: ${body.details.join("; ")}.`;
+  if (response.status === 403)
+    return "The spam check expired or failed. Please tick the check box again and resubmit.";
+  if (response.status === 413)
+    return "This case study is too long to send in one go. Please shorten the longest text fields.";
+  if (response.status === 429)
+    return "Too many submissions from this network in the last hour. Your entries are still here; please try again later.";
+  return `The database did not accept this case study (HTTP ${response.status}). Your entries are still here. Please try again later or contact the research team.`;
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!ready || button.disabled) return;
   message.textContent = "";
   message.dataset.error = "false";
   try {
-    const payload = payloadFrom(new FormData(form));
+    const data = new FormData(form);
+    const payload = payloadFrom(data);
+    const proof = String(data.get("altcha") ?? "");
+    if (!proof)
+      throw Error(
+        "Please tick the spam check box below and wait for it to finish, then submit again.",
+      );
     button.disabled = true;
     message.textContent = "Submitting your case study…";
-    const response = await fetch(
-      `${projectUrl}/rest/v1/regime_shift_submissions`,
-      {
-        method: "POST",
-        headers: {
-          apikey: key,
-          "Content-Type": "application/json",
-          Prefer: "return=minimal",
-        },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(20000),
-      },
-    );
-    if (!response.ok)
-      throw Error(
-        `The database did not accept this case study (HTTP ${response.status}). Your entries are still here. Please try again later or contact the research team.`,
-      );
+    const response = await fetch(`${apiBase}/api/v1/submissions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...payload,
+        schema_version: 1,
+        idempotency_key: submissionKey,
+        form_started_at: startedAt,
+        website: String(data.get("website") ?? ""),
+        altcha: proof,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    altcha.reset?.(); // each puzzle answer can be used once
+    if (!response.ok) throw Error(await problemFrom(response));
     form.reset();
+    startOver();
     document.querySelector("#analysis").open = false;
     message.textContent =
       "Thank you. Your case study has been submitted for researcher review.";
@@ -242,7 +275,7 @@ form.addEventListener("submit", async (event) => {
     message.textContent = ["TypeError", "TimeoutError", "AbortError"].includes(
       error.name,
     )
-      ? "We could not confirm delivery. Your entries are still here. Retrying may create a duplicate if the first submission arrived."
+      ? "We could not confirm delivery. Your entries are still here. It is safe to submit again: a repeat of the same submission is not stored twice."
       : error.message;
   } finally {
     button.disabled = false;
