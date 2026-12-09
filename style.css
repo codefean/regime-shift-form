@@ -485,3 +485,17 @@ footer {
 .add-link {
   margin-top: 10px;
 }
+
+/* Hidden from people; spam bots fill it in and the server discards their submissions. */
+.honeypot {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+altcha-widget {
+  display: block;
+  margin: 0 0 1rem;
+}

@@ -12,12 +12,13 @@
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
     />
-    <link rel="stylesheet" href="style.css?v=3" />
+    <link rel="stylesheet" href="style.css?v=4" />
     <script
       defer
       src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
     ></script>
-    <script type="module" src="app.js?v=3"></script>
+    <script type="module" src="assets/altcha/altcha-2.3.0.js"></script>
+    <script type="module" src="app.js?v=4"></script>
   </head>
   <body>
     <header>
@@ -63,8 +64,25 @@
         <div id="sections"></div>
         <div class="submit-area">
           <p class="muted">
-            Your case study will be submitted for researcher review.
+            Your case study will be submitted for researcher review. If it is
+            approved, it is published in the Regime Shifts Database under a
+            <a href="https://creativecommons.org/licenses/by-nc/4.0/"
+              >Creative Commons Attribution-NonCommercial 4.0</a
+            >
+            licence, together with the contributor names you entered. Please do
+            not enter email addresses or other contact details.
           </p>
+          <div class="honeypot" aria-hidden="true">
+            <label for="website">Leave this field empty</label>
+            <input
+              id="website"
+              name="website"
+              type="text"
+              tabindex="-1"
+              autocomplete="off"
+            />
+          </div>
+          <altcha-widget name="altcha" auto="onfocus" hidelogo></altcha-widget>
           <button id="submit" type="submit" disabled>
             Submit case study
             <span aria-hidden="true">→</span>
